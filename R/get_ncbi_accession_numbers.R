@@ -21,3 +21,94 @@ get_ncbi_accession_numbers <- function(viron_unique) {
 
   return(out)
 }
+
+
+
+#' Build list of NCBI name report queries
+#'
+#' @param NCBI_taxa_ids Character. Vector of IDS
+#' @param ranks Character. Rank value permitted by NCBI taxonomy API.
+#' See https://www.ncbi.nlm.nih.gov/datasets/docs/v2/api/rest-api/#get-/taxonomy/taxon/-taxons-/name_report.
+#'
+#' @returns List of queries to be run with httr2.r-lib.org/reference/req_perform_parallel.html
+#' @export
+#'
+#' @examples
+build_ncbi_name_report_queries <- function(NCBI_taxa_ids, ranks){
+  
+  index_chunks <- chunk_index_positions(1, length(NCBI_taxa_ids), by = 500)
+  
+  query_list <- purrr::map2(index_chunks$from,index_chunks$to, function(x,y){
+    id_500 <- NCBI_taxa_ids[x:y] |>
+      paste(collapse = ",") |>
+      URLencode(reserved = TRUE)
+    
+    req <- httr2::request("https://api.ncbi.nlm.nih.gov/datasets/v2/taxonomy/taxon/") |>
+      httr2::req_url_path_append(id_500) |>
+      httr2::req_url_path_append("name_report") |>
+      httr2::req_url_query(ranks = ranks) |>
+      httr2::req_headers(Accept = "application/json") |>
+      httr2::req_throttle(capacity = 5,fill_time_s = 1)
+    
+    return(req)
+  })
+  
+}
+
+
+
+#' Build NCBI Related ID queries for parallel queries
+#'
+#'
+#' @param NCBI_taxa_ids Character. Vector of ids
+#'
+#' @returns List. List of httr2 queries
+#' @export
+#'
+#' @examples
+build_ncbi_related_id_queries <- function(NCBI_taxa_ids){
+  
+  query_list <- purrr::map(NCBI_taxa_ids, function(x){
+    
+    req <- httr2::request("https://api.ncbi.nlm.nih.gov/datasets/v2/taxonomy/taxon/") |>
+      httr2::req_url_path_append(x) |>
+      httr2::req_url_path_append("related_ids") |>
+      httr2::req_url_query(include_lineage = "true",
+                           ranks="SPECIES") |>
+      httr2::req_headers(Accept = "application/json") |>
+      httr2::req_throttle(capacity = 5,fill_time_s = 1)
+    
+    return(req)
+  })
+  
+  return(query_list)
+  
+}
+
+
+
+
+#' Make bins based on index positions
+#'
+#' @param from Numeric. starting number
+#' @param to Numeric. ending number
+#' @param by Numeric. Bin size.
+#'
+#' @returns data.frame with positions
+#' @export
+#'
+#' @examples
+chunk_index_positions <- function(from, to, by){
+  pos1 <- seq(from,to,by,)
+  pos2 <- (pos1-1) + by
+  
+  # replace the last value in pos2 if too large
+  if(max(pos2) > to){
+    # replace with to value
+    pos2[length(pos2)] <- to
+  }
+  
+  out <- data.frame(from = pos1, to = pos2)
+  
+  return(out)
+}

@@ -11,6 +11,9 @@ targets::tar_load(virion_unique)
 virion_tax_table |>
   dplyr::filter(stringr::str_detect(ScientificName, "chik"))
 
+virion_tax_table |>
+  dplyr::filter(stringr::str_detect(ScientificName, "deng"))
+
 # NCBI has virus and species entries, want just species
 
 
