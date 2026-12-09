@@ -134,7 +134,7 @@ check_virion_quality <- function(virion_unique_path,
   
   ### check data sources
   
-  database_check <- all(sort(unique(virion_db_table$Database)) ==  sort(c("GenBank","PREDICT","EID2","Shaw","HP3","GMPD2")))
+  database_check <- all(sort(unique(virion_db_table$Database), na.last = FALSE) ==  sort(c("GenBank","PREDICT","EID2","Shaw","HP3","GMPD2"), na.last = FALSE))
   
   if(!database_check){
     rlang::abort(message = "A database is missing from virion or has been added. 

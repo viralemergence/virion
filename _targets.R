@@ -26,12 +26,12 @@ targets::tar_source()
 
 #set path ----
 # when running locally
-# homebrew_path <- "/opt/homebrew/bin:/opt/homebrew/sbin"
+homebrew_path <- "/opt/homebrew/bin:/opt/homebrew/sbin"
 # when running on gh actions
-github_actions_path <- "/__t/juliaup/1.19.4/x64"
+# github_actions_path <- "/__t/juliaup/1.19.4/x64"
 # when running with act
 # act_path <- "/opt/hostedtoolcache/juliaup/1.17.4/x64"
-update_path(items_to_add = github_actions_path)
+update_path(items_to_add = homebrew_path)
 
 # source julia packages
 source_julia_deps()
@@ -76,13 +76,13 @@ clover_targets <- tar_plan(
   # validated
   tar_target(clo, data.table::fread(clo_path, colClasses = list(double = "PMID")) |>
                dplyr::mutate(HostNCBIResolved = FALSE,
-                             PathogenNCBIResolved = FALSE)
+                             PathogenNCBIResolved = FALSE) |>                dplyr::mutate(Pathogen_complete = dplyr::coalesce(Pathogen, PathogenOriginal)) 
              ),
   ## clean clover hosts ----
   tar_target(clo_host_vec, clo |>
                dplyr::pull(Host) %>%
                unique() %>%
-               sort()),
+               sort(na.last = FALSE)),
   tar_target(clo_host_table, jhdict(spnames = clo_host_vec)),
   tar_target(
     clo_host_table_path, readr::write_csv(clo_host_table, here::here("./Intermediate/CLOVERHostTax.csv"))
@@ -90,9 +90,9 @@ clover_targets <- tar_plan(
   tar_target(clo_hosts_clean, clo_clean_hosts(clo, clo_host_table)),
   ## clean clover viruses ----
   tar_target(clo_virus_vec, clo %>%
-               dplyr::pull(Pathogen) %>%
+               dplyr::pull(Pathogen_complete) %>%
                unique() %>%
-               sort()),
+               sort(na.last = FALSE)),
   tar_target(clo_virus_table, jvdict(spnames = clo_virus_vec)),
   tar_target(clo_virus_table_path, readr::write_csv(clo_virus_table, here::here("./Intermediate/CLOVERVirusTax.csv"))),
   tar_target(clo_virus_clean, clo_clean_viruses(clo_hosts_clean, clo_virus_table)),
@@ -120,7 +120,7 @@ genbank_digest_targets <- tar_plan(
   tar_target(host_vec, gb_dt |>
     dplyr::pull(Host) %>%
     unique() %>%
-    sort()),
+    sort(na.last = FALSE)),
 
   # clean up hosts
   # tar_target(test_julia_jhdict, jhdict(c("apis"))),
@@ -134,7 +134,7 @@ genbank_digest_targets <- tar_plan(
   tar_target(virus_vec, gb_dt %>%
       dplyr::pull(Species) %>%
       unique() %>%
-      sort()),
+      sort(na.last = FALSE)),
     tar_target(virus_table, jvdict(virus_vec)),
     tar_target(virus_table_path, readr::write_csv(virus_table, here::here("./Intermediate/GBVirusTax.csv"))),
     tar_target(gb_virus_clean, gb_clean_viruses(gb_hosts_clean, virus_table)),
@@ -179,7 +179,7 @@ predict_targets <- tar_plan(
   tar_target(pre_host_vec, predict_all_formatted |>
                dplyr::pull(HostOriginal) %>% 
                unique() %>%
-               sort()),
+               sort(na.last = FALSE)),
   tar_target(pre_host_table, jhdict(spnames = pre_host_vec)),
   tar_target(
     pre_host_table_path, 
