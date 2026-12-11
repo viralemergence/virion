@@ -76,13 +76,13 @@ clover_targets <- tar_plan(
   # validated
   tar_target(clo, data.table::fread(clo_path, colClasses = list(double = "PMID")) |>
                dplyr::mutate(HostNCBIResolved = FALSE,
-                             PathogenNCBIResolved = FALSE)
-             ),
+                             PathogenNCBIResolved = FALSE) |>                dplyr::mutate(Pathogen_complete = dplyr::coalesce(Pathogen, PathogenOriginal)) 
+  ),
   ## clean clover hosts ----
   tar_target(clo_host_vec, clo |>
                dplyr::pull(Host) %>%
                unique() %>%
-               sort()),
+               sort(na.last = FALSE)),
   tar_target(clo_host_table, jhdict(spnames = clo_host_vec)),
   tar_target(
     clo_host_table_path, readr::write_csv(clo_host_table, here::here("./Intermediate/CLOVERHostTax.csv"))
@@ -90,9 +90,9 @@ clover_targets <- tar_plan(
   tar_target(clo_hosts_clean, clo_clean_hosts(clo, clo_host_table)),
   ## clean clover viruses ----
   tar_target(clo_virus_vec, clo %>%
-               dplyr::pull(Pathogen) %>%
+               dplyr::pull(Pathogen_complete) %>%
                unique() %>%
-               sort()),
+               sort(na.last = FALSE)),
   tar_target(clo_virus_table, jvdict(spnames = clo_virus_vec)),
   tar_target(clo_virus_table_path, readr::write_csv(clo_virus_table, here::here("./Intermediate/CLOVERVirusTax.csv"))),
   tar_target(clo_virus_clean, clo_clean_viruses(clo_hosts_clean, clo_virus_table)),
@@ -118,37 +118,37 @@ genbank_download_targets <- tar_plan(
 genbank_digest_targets <- tar_plan(
   # tar_target(gb, tibble::as_tibble(seq)), # this actually takes awhile
   tar_target(host_vec, gb_dt |>
-    dplyr::pull(Host) %>%
-    unique() %>%
-    sort()),
-
+               dplyr::pull(Host) %>%
+               unique() %>%
+               sort(na.last = FALSE)),
+  
   # clean up hosts
   # tar_target(test_julia_jhdict, jhdict(c("apis"))),
   tar_target(host_table, jhdict(host_vec)),
   tar_target(
     host_table_path, readr::write_csv(host_table, here::here("./Intermediate/GBHostTax.csv"))
-    ),
+  ),
   tar_target(gb_hosts_clean, gb_clean_hosts(gb_dt, host_table)),
-
+  
   # clean up viruses
   tar_target(virus_vec, gb_dt %>%
-      dplyr::pull(Species) %>%
-      unique() %>%
-      sort()),
-    tar_target(virus_table, jvdict(virus_vec)),
-    tar_target(virus_table_path, readr::write_csv(virus_table, here::here("./Intermediate/GBVirusTax.csv"))),
-    tar_target(gb_virus_clean, gb_clean_viruses(gb_hosts_clean, virus_table)),
-    tar_target(gb_virus_clean_path, vroom::vroom_write(gb_virus_clean, here::here(
-      "./Intermediate/Unformatted/GenBankUnformatted.csv.gz"
-    )))
-  )
+               dplyr::pull(Species) %>%
+               unique() %>%
+               sort(na.last = FALSE)),
+  tar_target(virus_table, jvdict(virus_vec)),
+  tar_target(virus_table_path, readr::write_csv(virus_table, here::here("./Intermediate/GBVirusTax.csv"))),
+  tar_target(gb_virus_clean, gb_clean_viruses(gb_hosts_clean, virus_table)),
+  tar_target(gb_virus_clean_path, vroom::vroom_write(gb_virus_clean, here::here(
+    "./Intermediate/Unformatted/GenBankUnformatted.csv.gz"
+  )))
+)
 
 
 # Format Genbank -----
 
 format_genbank_targets <- tar_plan(
   tar_target(gb_database_version, sprintf("https://ftp.ncbi.nlm.nih.gov/genomes/Viruses/AllNuclMetadata/ accessed on %s",
-                                       lubridate::today(tzone = "UTC"))),
+                                          lubridate::today(tzone = "UTC"))),
   tar_target(gb_formatted, format_genbank(gb = gb_virus_clean,
                                           temp = template,
                                           database_version = gb_database_version)),
@@ -169,8 +169,8 @@ predict_targets <- tar_plan(
   predict_all_formatted = data.table::fread(here::here("./Intermediate/Formatted/PREDICTAllFormatted.csv"), 
                                             colClasses = list(double = c("PMID",
                                                                          "PublicationYear")
-                                                              )
-                                ) %>% 
+                                            )
+  ) %>% 
     # drop sp as it returns false specificity,
     dplyr::mutate(HostOriginal= stringr::str_replace(HostOriginal," sp\\.","")) %>% 
     # some work has already been done to reconcile names with NCBI
@@ -179,17 +179,30 @@ predict_targets <- tar_plan(
   tar_target(pre_host_vec, predict_all_formatted |>
                dplyr::pull(HostOriginal) %>% 
                unique() %>%
-               sort()),
+               sort(na.last = FALSE)),
   tar_target(pre_host_table, jhdict(spnames = pre_host_vec)),
   tar_target(
     pre_host_table_path, 
     readr::write_csv(pre_host_table, 
-        here::here("./Intermediate/PREDICTHostTax.csv")
-        )
+                     here::here("./Intermediate/PREDICTHostTax.csv")
+    )
   ),
   tar_target(predict_all_formatted_hosts_clean, 
              pre_clean_hosts(predict_all_formatted, pre_host_table)
-             )
+  ),
+  
+  ## clean predict viruses
+  tar_target(predict_virus_vec, predict_all_formatted %>%
+               dplyr::mutate(VirusOriginal = dplyr::coalesce(Virus, VirusOriginal)) |>
+               dplyr::pull(VirusOriginal) %>%
+               unique() %>%
+               sort(na.last = FALSE)),
+  tar_target(predict_virus_table, jvdict(predict_virus_vec)),
+  tar_target(predict_virus_table_path, readr::write_csv(virus_table, here::here("./Intermediate/PredictVirusTax.csv"))),
+  tar_target(predict_virus_clean, pre_clean_viruses(predict_all_formatted_hosts_clean, predict_virus_table)),
+  tar_target(predict_virus_clean_path, vroom::vroom_write(predict_virus_clean, here::here(
+    "./Intermediate/Unformatted/PredictUnformatted.csv.gz"
+  )))
   
   
 )
@@ -219,12 +232,12 @@ merge_clean_files_targets <- tar_plan(
              clo_formatted_cleanHosts |>
                dplyr::select(-Database,-DatabaseDOI) |>
                make_tax_hash() ## adds two columns so no impact on size
-             ),
-
+  ),
+  
   ## pull taxonomy table
   tar_target(clo_tax_table,
              make_tax_table(clo_formatted_no_db)
-              ),
+  ),
   
   ## drop taxonomy cols
   tar_target(clo_formatted_no_tax,
@@ -232,7 +245,7 @@ merge_clean_files_targets <- tar_plan(
   ## predict
   ### drop phages
   tar_target(predict_all_formatted_no_phage,
-             remove_phage(predict_all_formatted_hosts_clean,phage_taxa)),
+             remove_phage(predict_virus_clean,phage_taxa)),
   ### ratify viruses
   tar_target(predict_all_formatted_ratified,
              ratify_virus(predict_all_formatted_no_phage,ictv)),
@@ -291,21 +304,16 @@ merge_clean_files_targets <- tar_plan(
   ## make virion tax table
   
   tar_target(virion_tax_table, 
-             dplyr::bind_rows(gb_tax_table,predict_tax_table,clo_tax_table) |>
-               dplyr::distinct() 
-               # dplyr::mutate(
-               #   ICTVRatified = as.character(ICTVRatified),
-               #   ICTVRatified = tidyr::replace_na(ICTVRatified, ""),
-               #   NCBIResolved = as.character(NCBIResolved),
-               #   NCBIResolved = as.character(NCBIResolv)
-                             # )
+             make_virion_tax_table(gb_tax_table,
+                                   predict_tax_table,
+                                   clo_tax_table)  
   ),
   
   
   ## make virion db table
   tar_target(virion_db_table, 
              dplyr::bind_rows(gb_db_table,predict_db_table,clo_db_table)
-             ),
+  ),
   
   
   
@@ -336,14 +344,14 @@ high_level_check_targets <- tar_plan(
   tar_target(virion_unique_path, 
              write_virion_unique(virion_unique = virion_unique,
                                  file = "outputs/virion.csv.gz")
-             ),
+  ),
   tar_target(virion_quality_control,
              check_virion_quality(virion_unique_path,
                                   virion_ncbi_accession_numbers,
                                   virion_tax_table,
                                   virion_db_table))
-
-
+  
+  
   
 )
 # # dissolve virion ----
@@ -351,15 +359,15 @@ dissovle_virion_targets <- tar_plan(
   
   tar_target(virion_has_taxa_id, virion_unique_path %>%  
                dplyr::filter(
-               HostTaxID != "",
-               VirusTaxID != ""
+                 HostTaxID != "",
+                 VirusTaxID != ""
                )
-             ),
+  ),
   tar_target(host_tax,virion_has_taxa_id %>%
                dplyr::select(HostTaxID, Host, HostGenus, HostFamily, HostOrder, HostClass, HostNCBIResolved) %>% 
                dplyr::distinct() %>% 
                dplyr::arrange(Host)
-               ),
+  ),
   tar_target(virus_tax, 
              virion_has_taxa_id %>% 
                dplyr::group_by(VirusTaxID, Virus, VirusGenus, VirusFamily, VirusOrder, VirusClass, VirusNCBIResolved, ICTVRatified) %>% 
@@ -367,7 +375,7 @@ dissovle_virion_targets <- tar_plan(
                dplyr::ungroup() %>% 
                dplyr::arrange(Virus) %>%
                unique() 
-             ),
+  ),
   tar_target(host_tax_path, write_csv(host_tax, "./outputs/taxonomy_host.csv")),
   tar_target(virus_tax_path, write_csv(virus_tax, "./outputs/taxonomy_virus.csv")),
   tar_target(virion_reduced_tax, 
@@ -376,7 +384,7 @@ dissovle_virion_targets <- tar_plan(
                          Virus, VirusNCBIResolved, VirusGenus, VirusFamily, VirusOrder, VirusClass, ICTVRatified)) %>% 
                # mutate(AssocID = row_number()) %>%
                relocate(AssocID, .before = everything())#
-              ),
+  ),
   tar_target(provenance, 
              virion_reduced_tax %>%
                select(AssocID, 
@@ -384,14 +392,14 @@ dissovle_virion_targets <- tar_plan(
                       Database, DatabaseVersion,
                       ReferenceText, 
                       PMID)
-             ),
+  ),
   tar_target(detection,
              virion_reduced_tax %>% 
                select(AssocID,
                       DetectionMethod,
                       DetectionOriginal, 
                       HostFlagID)
-             ),
+  ),
   tar_target(temporal, 
              virion_reduced_tax %>% 
                select(AssocID, 
@@ -402,7 +410,7 @@ dissovle_virion_targets <- tar_plan(
                       CollectionYear, 
                       CollectionMonth, 
                       CollectionDay)
-             ),
+  ),
   ### write csvs
   ncbi_accession_path = vroom_write(virion_ncbi_accession_numbers, "./outputs/ncbi_accession.csv.gz",delim = ","),
   
@@ -428,51 +436,51 @@ deposit_targets <- tar_plan(
   tar_target(latest_repo_doi, get_zenodo_release_doi()),
   ## link to CLOVER, PREDICT, GENBANK
   tar_target(isPartOf,
-              # code
-              list(
-                list (
-                  identifier = latest_repo_doi, # assumes we are making releases after PRs
-                  relation = "isDerivedFrom",
-                  resource_type = "software"
-                ),
-                # paper
-                list (
-                  identifier = "10.1128/mbio.02985-21",
-                  relation = "isDescribedBy",
-                  resource_type = "publication"
-                ),
-                # genbank
-                list(
-                  identifier = gb_database_version,
-                  relation = "requires",
-                  resource_type = "dataset"
-                ),
-                # clover
-                list(
-                  identifier = "10.5281/zenodo.5167655",
-                  relation = "requires",
-                  resource_type = "dataset"
-                ),
-                # predict
-                list(
-                  identifier = "https://catalog.data.gov/dataset/predict-animals-sampled-c593d",
-                  relation = "requires",
-                  resource_type = "dataset"
-                ),
-                # ictv msl
-                list(
-                  identifier = ictv_msl_version,
-                  relation = "requires",
-                  resource_type = "dataset"
-                ),
-                # ictv vmr
-                list(
-                  identifier = ictv_vmr_version,
-                  relation = "requires",
-                  resource_type = "dataset"
-                )
-              )
-            ),
+             # code
+             list(
+               list (
+                 identifier = latest_repo_doi, # assumes we are making releases after PRs
+                 relation = "isDerivedFrom",
+                 resource_type = "software"
+               ),
+               # paper
+               list (
+                 identifier = "10.1128/mbio.02985-21",
+                 relation = "isDescribedBy",
+                 resource_type = "publication"
+               ),
+               # genbank
+               list(
+                 identifier = gb_database_version,
+                 relation = "requires",
+                 resource_type = "dataset"
+               ),
+               # clover
+               list(
+                 identifier = "10.5281/zenodo.5167655",
+                 relation = "requires",
+                 resource_type = "dataset"
+               ),
+               # predict
+               list(
+                 identifier = "https://catalog.data.gov/dataset/predict-animals-sampled-c593d",
+                 relation = "requires",
+                 resource_type = "dataset"
+               ),
+               # ictv msl
+               list(
+                 identifier = ictv_msl_version,
+                 relation = "requires",
+                 resource_type = "dataset"
+               ),
+               # ictv vmr
+               list(
+                 identifier = ictv_vmr_version,
+                 relation = "requires",
+                 resource_type = "dataset"
+               )
+             )
+  ),
   ## get creators
   tar_target(deposit_creators, get_creators(gh_url = "https://api.github.com/repos/viralemergence/virion/contributors")),
   
@@ -499,18 +507,18 @@ deposit_targets <- tar_plan(
   
   # make metadata list 
   tar_target(metadata,
-               list(
-                 title = "The Global Virome in One Network (VIRION): Data Package",
-                 description = zenodo_description,
-                 creator = deposit_creators,
-                 created = time_created,
-                 isPartOf = isPartOf,
-                 accessRights = "open",
-                 license = "ODbL-1.0",
-                 language = "eng",
-                 subject = list(keywords = list("global vertebrate virome","host-virus interactions","ecological networks"))
-               )
-             ),
+             list(
+               title = "The Global Virome in One Network (VIRION): Data Package",
+               description = zenodo_description,
+               creator = deposit_creators,
+               created = time_created,
+               isPartOf = isPartOf,
+               accessRights = "open",
+               license = "ODbL-1.0",
+               language = "eng",
+               subject = list(keywords = list("global vertebrate virome","host-virus interactions","ecological networks"))
+             )
+  ),
   # update resources and deposit data
   ## publish the data?
   tar_target(publish, virion_quality_control), # set to false to make a draft
@@ -523,19 +531,19 @@ deposit_targets <- tar_plan(
                                          ncbi_accession = ncbi_accession_path),
                           resource = here::here("outputs"),
                           publish = publish)
-             )
+  )
 )
 
 # 
- list(
-   initial_targets,
-   clover_targets,
-   genbank_download_targets,
-   genbank_digest_targets,
-   format_genbank_targets,
-   predict_targets,
-   merge_clean_files_targets,
-   high_level_check_targets,
-   dissovle_virion_targets,
-   deposit_targets
- )
+list(
+  initial_targets,
+  clover_targets,
+  genbank_download_targets,
+  genbank_digest_targets,
+  format_genbank_targets,
+  predict_targets,
+  merge_clean_files_targets,
+  high_level_check_targets,
+  dissovle_virion_targets,
+  deposit_targets
+)
