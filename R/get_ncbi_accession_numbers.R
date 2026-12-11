@@ -112,3 +112,43 @@ chunk_index_positions <- function(from, to, by){
   
   return(out)
 }
+
+
+#' Get species taxa ids if they exist for NCBI taxa
+#'
+#' @param julia_tax_table 
+#'
+#' @returns
+#' @export
+#'
+#' @examples
+get_species_taxa_ids <- function(julia_tax_table){
+ 
+  no_rank_ids <- julia_tax_table |>
+    dplyr::filter(Rank == "no rank") |>
+    dplyr::pull(TaxId)
+  
+  # pull species ids from related ids -- this is built into the query in the function atm
+  no_rank_id_queries <- build_ncbi_related_id_queries(no_rank_ids)
+  
+  parallel_no_rank_ids <- httr2::req_perform_parallel(no_rank_id_queries,max_active = 5)
+  
+  resp_list_no_rank_ids <- parallel_no_rank_ids |> 
+    httr2::resps_data(\(resp){httr2::resp_body_json(resp)})
+  
+  # pull all ids
+  
+  species_ids <- resp_list_no_rank_ids |>
+    purrr::list_flatten() |>
+    as.character()
+  
+  # map no rank ids to species ids
+  species_id_map <- data.frame(TaxId = no_rank_ids,TaxId_species = as.double(species_ids))
+  
+  # replace no rank ids with species ids
+  julia_tax_table_spp <- dplyr::left_join(julia_tax_table,species_id_map,by = "TaxId") |>
+    dplyr::mutate(TaxId = dplyr::coalesce(TaxId_species, TaxId)) |>
+    dplyr::select(-TaxId_species) 
+  
+  return(julia_tax_table_spp)
+}

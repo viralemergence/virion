@@ -133,6 +133,9 @@ jvdict <- function(spnames) {
   clean %<>% dplyr::group_by(Name) %>% 
     dplyr::slice(which.min(TaxId))
 
+  # replace no rank taxa ids with species taxa ids
+  clean <- get_species_taxa_ids(clean)
+  
   # there's a renaming process to keep all the names of the df standard
   clean %<>% dplyr::rename(VirusOriginal = Name,
                     VirusTaxID = TaxId,
