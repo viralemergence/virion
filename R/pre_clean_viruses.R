@@ -1,11 +1,16 @@
-#' .. content for \description{} (no empty lines) ..
+#' Clean predict viruses
 #'
-#' .. content for \details{} ..
+#' The predict data were hand curated but the taxonomy and accepted scienitific
+#' names for viruses are dynamic.
+#' 
+#' This function does not overwrite manual curation unless a virus can be 
+#' resolved in the NCBI taxonomy by the jvdict function. 
+#' 
 #'
-#' @title
-#' @param predict_all_formatted_hosts_clean
-#' @param predict_virus_table
-#' @return
+#'
+#' @param predict_all_formatted_hosts_clean data.frame Predict data with cleaned hosts
+#' @param predict_virus_table data.frame Virus taxonomic table from jvdict
+#' @return data.frame Cleaned virus data.frame
 #' @author collinschwantes
 #' @export
 pre_clean_viruses <- function(predict_all_formatted_hosts_clean,
